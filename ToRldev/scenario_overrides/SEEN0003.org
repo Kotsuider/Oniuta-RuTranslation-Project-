@@ -1,0 +1,290 @@
+{-# cp utf8 #- Disassembled with Kprl (Python) -}
+
+#file 'SEEN0003.TXT'
+#resource 'SEEN0003.utf'
+
+#kidoku_type 2
+
+#entrypoint 000 // Z00
+
+
+#entrypoint 001 // Z01
+
+setrng(intA[0], intA[1999])
+setrng(intB[0], intB[1999])
+setrng(intC[0], intC[1999])
+setrng(intF[0], intF[1999])
+strclear(strS[0], strS[1999])
+OBJFREEALL
+CGTABLE_ON
+msgHide
+SetAutoMode(0)
+CLEAR_MSGBK
+CallStackClear
+HideSyscom
+DisableSyscom(0)
+EnableSyscom(1)
+DisableSyscom(13)
+DisableSyscom(14)
+DisableSyscom(25)
+DisableSyscom(26)
+DisableSyscom(28)
+DisableSyscom(31)
+
+#entrypoint 002 // Z02
+
+goto_unless(intG[100] == 1 && intG[200] == 1) @1
+intB[1] = 1
+
+  @1
+DisableSyscom(28)
+HideSyscom
+HideSyscom(0)
+EnableSyscom(1)
+goto_unless(intB[1] == 1) @2
+grpOpenBg('OUTIT0015', 2)
+goto @3
+
+  @2
+grpOpenBg('OUTIT0006', 2)
+
+  @3
+goto_unless(intB[1] == 1) @4
+grpBuffer('OUTIT0016', 1)
+grpBuffer('OUTIT0015', 2)
+grpBuffer('OUTIT0017', 3)
+goto @5
+
+  @4
+grpBuffer('OUTIT0007', 1)
+grpBuffer('OUTIT0006', 2)
+grpBuffer('OUTIT0008', 3)
+
+  @5
+title(#res<0000>)
+bgmLoop('BGM01')
+FlushClick
+intF[3] = 0
+
+  @6
+GetCursorPos(intF[1], intF[2], intF[0], intF[9])
+intF[5] = 0
+goto_unless(intF[1] >= 219 && intF[1] <= 447 && intF[2] >= 350 && intF[2] <= 427) @7
+intF[5] = 1
+goto @10
+
+  @7
+goto_unless(intF[1] >= 196 && intF[1] <= 512 && intF[2] >= 428 && intF[2] <= 499) @8
+intF[5] = 2
+goto @10
+
+  @8
+goto_unless(intB[1] == 1 && intF[1] >= 130 && intF[1] <= 570 && intF[2] >= 500 && intF[2] <= 571) @9
+intF[5] = 3
+goto @10
+
+  @9
+goto_unless(intF[1] >= 266 && intF[1] <= 424 && intF[2] >= 572 && intF[2] <= 644) @10
+intF[5] = 4
+
+  @10
+goto_unless(intF[3] != intF[5]) @21
+goto_case(intF[3]){ 1: @11; 2: @12; 3: @13; 4: @14; _: @15 }
+
+  @11
+grpCopy(219, 350, 447, 427, 2, 219, 350, 0)
+goto @15
+
+  @12
+grpCopy(196, 428, 512, 499, 2, 196, 428, 0)
+goto @15
+
+  @13
+grpCopy(130, 500, 570, 571, 2, 130, 500, 0)
+goto @15
+
+  @14
+grpCopy(266, 572, 424, 644, 2, 266, 572, 0)
+goto @15
+
+  @15
+goto_case(intF[5]){ 1: @16; 2: @17; 3: @18; 4: @19; _: @20 }
+
+  @16
+wavPlay('KOUKA001')
+grpCopy(219, 350, 447, 427, 1, 219, 350, 0)
+goto @20
+
+  @17
+wavPlay('KOUKA001')
+grpCopy(196, 428, 512, 499, 1, 196, 428, 0)
+goto @20
+
+  @18
+wavPlay('KOUKA001')
+grpCopy(130, 500, 570, 571, 1, 130, 500, 0)
+goto @20
+
+  @19
+wavPlay('KOUKA001')
+grpCopy(266, 572, 424, 644, 1, 266, 572, 0)
+goto @20
+
+  @20
+intF[3] = intF[5]
+
+  @21
+goto_unless(intF[9] == 2) @22
+goto @42
+
+  @22
+goto_unless(intF[0] == 2) @28
+goto_case(intF[5]){ 1: @23; 2: @24; 3: @25; 4: @26; _: @27 }
+
+  @23
+grpCopy(219, 350, 447, 427, 3, 219, 350, 0)
+goto @29
+goto @27
+
+  @24
+grpCopy(196, 428, 512, 499, 3, 196, 428, 0)
+gosub @36
+goto @27
+
+  @25
+grpCopy(130, 500, 570, 571, 3, 130, 500, 0)
+goto @41
+goto @27
+
+  @26
+grpCopy(266, 572, 424, 644, 3, 266, 572, 0)
+goto @42
+goto @27
+
+  @27
+FlushClick
+
+  @28
+goto @6
+
+  @29
+intL[0] = rnd(0, 4)
+goto_case(intL[0]){ 0: @30; 1: @31; 2: @32; 3: @33; 4: @34; _: @35 }
+
+  @30
+wavPlay('Z600000010', 15)
+goto @35
+
+  @31
+wavPlay('Z600000011', 15)
+goto @35
+
+  @32
+wavPlay('Z600000012', 15)
+goto @35
+
+  @33
+wavPlay('Z600000013', 15)
+goto @35
+
+  @34
+wavPlay('Z600000014', 15)
+goto @35
+
+  @35
+wait(1100)
+EnableSyscom
+EnableSyscom(0)
+EnableSyscom(1)
+EnableSyscom(13)
+EnableSyscom(14)
+EnableSyscom(25)
+EnableSyscom(26)
+EnableSyscom(28)
+EnableSyscom(31)
+bgmFadeOut(50)
+grpOpenBg('_BLACK', 0)
+EnableSyscom(0)
+EnableSyscom(1)
+SET_WINDOW_EXBTN(ON, 0)
+SET_WINDOW_EXBTN(ON, 1)
+CallStackClear
+jump(100)
+
+  @36
+intL[0] = rnd(0, 2)
+goto_case(intL[0]){ 0: @37; 1: @38; 2: @39; _: @40 }
+
+  @37
+wavPlay('Z600000018', 15)
+goto @40
+
+  @38
+wavPlay('Z600000019', 15)
+goto @40
+
+  @39
+wavPlay('Z600000020', 15)
+goto @40
+
+  @40
+EnableSyscom
+EnableSyscom(0)
+EnableSyscom(1)
+EnableSyscom(13)
+EnableSyscom(14)
+EnableSyscom(25)
+EnableSyscom(26)
+EnableSyscom(28)
+EnableSyscom(31)
+SET_WINDOW_EXBTN(ON, 0)
+SET_WINDOW_EXBTN(ON, 1)
+farcall_with(9996, 0, 1)
+HideSyscom
+DisableSyscom(0)
+EnableSyscom(1)
+DisableSyscom(13)
+DisableSyscom(14)
+DisableSyscom(25)
+DisableSyscom(26)
+DisableSyscom(28)
+DisableSyscom(31)
+ret
+
+  @41
+EnableSyscom
+EnableSyscom(0)
+EnableSyscom(1)
+EnableSyscom(13)
+EnableSyscom(14)
+EnableSyscom(25)
+EnableSyscom(26)
+EnableSyscom(28)
+EnableSyscom(31)
+bgmFadeOut(50)
+grpOpenBg('_BLACK', 0)
+EnableSyscom(0)
+EnableSyscom(1)
+SET_WINDOW_EXBTN(ON, 0)
+SET_WINDOW_EXBTN(ON, 1)
+CallStackClear
+farcall(2301, 1)
+farcall(2302, 1)
+farcall(2303, 1)
+farcall(2304, 1)
+farcall(2305, 1)
+farcall(2306, 1)
+farcall(2307, 1)
+farcall(2308, 1)
+farcall(2309, 1)
+farcall(2310, 1)
+intG[300] = 1
+farcall(100, 9)
+
+  @42
+
+#entrypoint 099 // Z99
+
+jump(2)
+eof
+halt

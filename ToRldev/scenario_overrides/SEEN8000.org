@@ -1,0 +1,218 @@
+{-# cp utf8 #- Disassembled with Kprl (Python) -}
+
+#file 'SEEN8000.TXT'
+#resource 'SEEN8000.utf'
+
+#kidoku_type 2
+
+#entrypoint 000 // Z00
+
+OBJFREEALL
+CallStackClear
+setrng(intA[0], intA[1999])
+setrng(intB[0], intB[1999])
+setrng(intC[0], intC[1999])
+setrng(intF[0], intF[1999])
+strclear(strS[0], strS[1999])
+msgHide
+SetAutoMode(0)
+CLEAR_MSGBK
+CallStackClear
+HideSyscom
+title(#res<0000>)
+bgmLoop('BGM01')
+
+  @1
+
+#entrypoint 001 // Z01
+
+setrng(intB[0], intB[1999])
+grpOpenBg('OUTIT0012', 2)
+grpBuffer('OUTIT0013', 1)
+grpBuffer('OUTIT0012', 2)
+grpBuffer('OUTIT0014', 3)
+FlushClick
+intF[3] = 0
+
+  @2
+GetCursorPos(intF[1], intF[2], intF[0], intF[9])
+intF[5] = 0
+goto_unless(intF[1] >= 242 && intF[1] <= 434 && intF[2] >= 350 && intF[2] <= 427) @3
+intF[5] = 1
+goto @6
+
+  @3
+goto_unless(intF[1] >= 272 && intF[1] <= 406 && intF[2] >= 428 && intF[2] <= 499) @4
+intF[5] = 2
+goto @6
+
+  @4
+goto_unless(intF[1] >= 243 && intF[1] <= 437 && intF[2] >= 500 && intF[2] <= 571) @5
+intF[5] = 3
+goto @6
+
+  @5
+goto_unless(intF[1] >= 263 && intF[1] <= 417 && intF[2] >= 572 && intF[2] <= 644) @6
+intF[5] = 4
+
+  @6
+goto_unless(intF[3] != intF[5]) @17
+goto_case(intF[3]){ 1: @7; 2: @8; 3: @9; 4: @10; _: @11 }
+
+  @7
+grpCopy(242, 350, 434, 427, 2, 242, 350, 0)
+goto @11
+
+  @8
+grpCopy(272, 428, 406, 499, 2, 272, 428, 0)
+goto @11
+
+  @9
+grpCopy(243, 500, 437, 571, 2, 243, 500, 0)
+goto @11
+
+  @10
+grpCopy(263, 572, 417, 644, 2, 263, 572, 0)
+goto @11
+
+  @11
+goto_case(intF[5]){ 1: @12; 2: @13; 3: @14; 4: @15; _: @16 }
+
+  @12
+wavPlay('KOUKA001')
+grpCopy(242, 350, 434, 427, 1, 242, 350, 0)
+goto @16
+
+  @13
+wavPlay('KOUKA001')
+grpCopy(272, 428, 406, 499, 1, 272, 428, 0)
+goto @16
+
+  @14
+wavPlay('KOUKA001')
+grpCopy(243, 500, 437, 571, 1, 243, 500, 0)
+goto @16
+
+  @15
+wavPlay('KOUKA001')
+grpCopy(263, 572, 417, 644, 1, 263, 572, 0)
+goto @16
+
+  @16
+intF[3] = intF[5]
+
+  @17
+goto_unless(intF[9] == 2) @18
+goto @43
+
+  @18
+goto_unless(intF[0] == 2) @20
+goto_unless(intF[5]) @19
+gosub @21
+goto @1
+
+  @19
+FlushClick
+
+  @20
+goto @2
+
+  @21
+goto_case(intF[5]){ 1: @22; 2: @27; 3: @32; 4: @37; _: @42 }
+
+  @22
+grpCopy(242, 350, 434, 427, 3, 242, 350, 0)
+intL[0] = rnd(0, 2)
+goto_case(intL[0]){ 0: @23; 1: @24; 2: @25; _: @26 }
+
+  @23
+wavPlay('Z600000051', 15)
+goto @26
+
+  @24
+wavPlay('Z600000052', 15)
+goto @26
+
+  @25
+wavPlay('Z600000053', 15)
+goto @26
+
+  @26
+jump(8100)
+goto @42
+
+  @27
+grpCopy(272, 428, 406, 499, 3, 272, 428, 0)
+intL[0] = rnd(0, 2)
+goto_case(intL[0]){ 0: @28; 1: @29; 2: @30; _: @31 }
+
+  @28
+wavPlay('Z600000057', 15)
+goto @31
+
+  @29
+wavPlay('Z600000058', 15)
+goto @31
+
+  @30
+wavPlay('Z600000059', 15)
+goto @31
+
+  @31
+jump(8200)
+goto @42
+
+  @32
+grpCopy(243, 500, 437, 571, 3, 243, 500, 0)
+intL[0] = rnd(0, 2)
+goto_case(intL[0]){ 0: @33; 1: @34; 2: @35; _: @36 }
+
+  @33
+wavPlay('Z600000063', 15)
+goto @36
+
+  @34
+wavPlay('Z600000064', 15)
+goto @36
+
+  @35
+wavPlay('Z600000065', 15)
+goto @36
+
+  @36
+bgmStop
+jump(8300)
+goto @42
+
+  @37
+grpCopy(263, 572, 417, 644, 3, 263, 572, 0)
+intL[0] = rnd(0, 2)
+goto_case(intL[0]){ 0: @38; 1: @39; 2: @40; _: @41 }
+
+  @38
+wavPlay('Z600000069', 15)
+goto @41
+
+  @39
+wavPlay('Z600000070', 15)
+goto @41
+
+  @40
+wavPlay('Z600000071', 15)
+goto @41
+
+  @41
+wait(1200)
+goto @43
+goto @42
+
+  @42
+ret
+
+  @43
+
+#entrypoint 099 // Z99
+
+jump(2)
+eof
+halt

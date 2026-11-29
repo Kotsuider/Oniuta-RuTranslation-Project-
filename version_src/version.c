@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "legacy_titles.h"
 
 // -------------------------------------------------------------------------------------------------
 // Константы и глобальные переменные
@@ -14,6 +15,10 @@
 static HMODULE g_hRealVersion = NULL;
 static char g_FontName[128] = "YasuSakuutaModern";
 static DWORD g_TargetCharSet = 204;   // RUSSIAN_CHARSET
+static int g_NativeCyrillic = 0;
+static int g_DebugGlyphs = 0;
+static char g_NativeLogPath[MAX_PATH] = {0};
+static LONG g_NativeTraceCount = 0;
 static int g_EnableSubst = 0;         // Подмена символов выключена по умолчанию
 static int g_HookCreateFontCount = 0;
 static int g_HookGlyphCount = 0;
@@ -21,6 +26,151 @@ static int g_HookGlyphCount = 0;
 // Таблица подмены в UTF-16 (wchar_t):
 static wchar_t g_SubstSrcW[128] = L"><+%#^@;/";
 static wchar_t g_SubstDstW[128] = L"ÓÕ¹²É«»{}";
+
+/* Original engine cache has ASCII slots only. Each glyph has two 32-byte
+   style entries. CP1251 needs its own slots, without aliasing Japanese keys. */
+__attribute__((used)) static BYTE g_CyrGlyphCache[96 * 64];
+
+__attribute__((used)) static void* g_CyrLookupEntry;
+__attribute__((used)) static void* g_CyrLookupAscii;
+__attribute__((used)) static void* g_CyrLookupMiss;
+__attribute__((used)) static void* g_CyrStoreEntry;
+__attribute__((used)) static void* g_CyrStoreAscii;
+__attribute__((used)) static void* g_CyrStoreMiss;
+__attribute__((naked)) static void CyrCacheLookup(void) {
+    __asm__ __volatile__(
+        "cmp $0xA0,%eax\n jb 1f\n cmp $0xFF,%eax\n ja 1f\n"
+        "sub $0xA0,%eax\n shl $6,%eax\n add $_g_CyrGlyphCache,%eax\n"
+        "test %ecx,%ecx\n jg 2f\n xor %ecx,%ecx\n jmp *_g_CyrLookupEntry\n"
+        "2: add $32,%eax\n jmp *_g_CyrLookupEntry\n"
+        "1: cmp $0x80,%eax\n jae 3f\n jmp *_g_CyrLookupAscii\n"
+        "3: jmp *_g_CyrLookupMiss\n");
+}
+__attribute__((naked)) static void CyrCacheStore(void) {
+    __asm__ __volatile__(
+        "cmp $0xA0,%esi\n jb 1f\n cmp $0xFF,%esi\n ja 1f\n"
+        "sub $0xA0,%esi\n shl $6,%esi\n add $_g_CyrGlyphCache,%esi\n"
+        "test %eax,%eax\n jg 2f\n xor %eax,%eax\n jmp *_g_CyrStoreEntry\n"
+        "2: add $32,%esi\n jmp *_g_CyrStoreEntry\n"
+        "1: cmp $0x80,%esi\n jae 3f\n jmp *_g_CyrStoreAscii\n"
+        "3: jmp *_g_CyrStoreMiss\n");
+}
+static void __attribute__((cdecl,used,noinline)) TraceTextSource(const BYTE* source, UINT code, const DWORD* context);
+__attribute__((used)) static void* g_CyrTextOriginal;
+__attribute__((used)) static void* g_CyrTextResume;
+__attribute__((naked)) static void CyrTraceText(void) {
+ __asm__ __volatile__(
+  "pushfl\n pushal\n push 100(%esp)\n push 20(%esp)\n push 12(%esp)\n call _TraceTextSource\n add $12,%esp\n popal\n popfl\n"
+  "mov %ebx,%eax\n call *_g_CyrTextOriginal\n jmp *_g_CyrTextResume\n");
+}
+/* Font metrics replace the engine's fixed-width Latin/Cyrillic cells. */
+static int g_FontMetrics = 0;
+static BYTE* g_EngineBase;
+__attribute__((used)) static int g_GlyphAdvance[256];
+__attribute__((used)) static void* g_CyrAdvanceResume;
+__attribute__((used)) static void* g_CyrWideAdvanceResume;
+__attribute__((used)) static void* g_CyrFitResume;
+__attribute__((used)) static void* g_CyrFitOriginal;
+typedef struct {
+    LOGFONTW font;
+    int divisor, valid, advance[256];
+} FONT_ADVANCES;
+static FONT_ADVANCES g_FontAdvances[8];
+static unsigned int g_FontAdvanceNext;
+static int FontCharacterAdvance(UINT code,int size) {
+    LOGFONTW lf;
+    HFONT active;
+    int logical, mode, divisor, i;
+    unsigned int slot;
+    if (!g_FontMetrics || !g_EngineBase || size<=0 || code>255 ||
+        (code>=0x80 && code<0xA0)) return -1;
+    active=*(HFONT*)(g_EngineBase+0x106165C);
+    if (!active || !GetObjectW(active,sizeof(lf),&lf)) return -1;
+    logical=*(int*)(g_EngineBase+0x19A3370);
+    mode=*(int*)(g_EngineBase+0xD3D218);
+    if (mode<0 || mode>2 || logical<=0) return -1;
+    divisor=1<<mode;
+    /* The renderer may have the previous character's font size selected. */
+    if(size!=logical)lf.lfHeight=MulDiv(lf.lfHeight,size,logical);
+    for(slot=0;slot<8;++slot) {
+        FONT_ADVANCES* entry=&g_FontAdvances[slot];
+        if(entry->valid && entry->divisor==divisor && !memcmp(&entry->font,&lf,sizeof lf))
+            return entry->advance[code];
+    }
+    HFONT font=CreateFontIndirectW(&lf);
+    if(!font)return -1;
+    HDC dc=CreateCompatibleDC(NULL);
+    if(!dc){DeleteObject(font);return -1;}
+    HGDIOBJ old=SelectObject(dc,font);
+    FONT_ADVANCES* entry=&g_FontAdvances[g_FontAdvanceNext++%8];
+    entry->valid=0;entry->font=lf;entry->divisor=divisor;
+    for(i=0;i<256;++i) {
+        char raw=(char)i;WCHAR unicode=0;SIZE extent={0};
+        entry->advance[i]=-1;
+        if(MultiByteToWideChar(1251,0,&raw,1,&unicode,1) &&
+           GetTextExtentPoint32W(dc,&unicode,1,&extent)) {
+            int width=(extent.cx+divisor/2)/divisor;
+            entry->advance[i]=width>0?width:1;
+        }
+    }
+    SelectObject(dc,old);DeleteDC(dc);DeleteObject(font);
+    entry->valid=1;
+    return entry->advance[code];
+}
+static int __attribute__((cdecl,used,noinline)) CharacterAdvanceDelta(UINT code,BYTE* position,BYTE* window,int half) {
+    int fixed=*(int*)(window+0x3430);
+    if(half)fixed>>=1;
+    int width=FontCharacterAdvance(code,*(int*)position);
+    if(width>=0)return width-fixed;
+    return !g_FontMetrics && half && code<256 ? g_GlyphAdvance[code] : 0;
+}
+static int __attribute__((cdecl,used,noinline)) FontCharacterFits(BYTE* window,BYTE* position,UINT code) {
+    int width=FontCharacterAdvance(code,*(int*)position);
+    if(width<0)return -1;
+    return *(int*)(position+0x30)+width<=*(int*)(window+0x10);
+}
+__attribute__((naked)) static void CyrCharacterAdvance(void) {
+    __asm__ __volatile__(
+        "pushfl\n pushal\n lea 36(%esp),%eax\n"
+        "push 40(%eax)\n push %edi\n push %esi\n push 36(%eax)\n"
+        "call _CharacterAdvanceDelta\n add $16,%esp\n add %eax,0x30(%esi)\n"
+        "popal\n popfl\n"
+        "cmpl $0,40(%esp)\n jmp *_g_CyrAdvanceResume\n");
+}
+__attribute__((naked)) static void CyrWideCharacterAdvance(void) {
+    __asm__ __volatile__(
+        "pushfl\n pushal\n lea 36(%esp),%eax\n"
+        "push $0\n push %edi\n push %esi\n push 32(%eax)\n"
+        "call _CharacterAdvanceDelta\n add $16,%esp\n add %eax,0x30(%esi)\n"
+        "popal\n popfl\n"
+        "mov 0x3430(%edi),%edx\n jmp *_g_CyrWideAdvanceResume\n");
+}
+__attribute__((naked)) static void CyrCharacterFits(void) {
+    __asm__ __volatile__(
+        "pushfl\n pushal\n push 56(%esp)\n push %edi\n push %esi\n"
+        "call _FontCharacterFits\n add $12,%esp\n test %eax,%eax\n js 1f\n"
+        "mov %eax,28(%esp)\n popal\n popfl\n jmp *_g_CyrFitResume\n"
+        "1: popal\n popfl\n call *_g_CyrFitOriginal\n jmp *_g_CyrFitResume\n");
+}
+static void LoadGlyphAdvance(const char* iniPath) {
+    unsigned int code;
+    for (code=0;code<256;++code) {
+        char raw=(char)code, key[16]; WCHAR unicode=0;
+        if (!MultiByteToWideChar(1251,0,&raw,1,&unicode,1)) continue;
+        wsprintfA(key,"U%04X",(unsigned int)unicode);
+        int delta=(int)GetPrivateProfileIntA("GlyphAdvance",key,0,iniPath);
+        if(delta < -16)delta=-16;if(delta > 16)delta=16;
+        g_GlyphAdvance[code]=delta;
+    }
+}
+static void ClearCyrGlyphCache(void) {
+    size_t i;
+    for (i=0; i<sizeof(g_CyrGlyphCache); i+=32) {
+        HGLOBAL h=*(HGLOBAL*)(g_CyrGlyphCache+i);
+        if (h) { GlobalUnlock(h); GlobalFree(h); }
+    }
+    ZeroMemory(g_CyrGlyphCache,sizeof(g_CyrGlyphCache));
+}
 
 // Оригинальные функции CreateFontA
 typedef HFONT (WINAPI *pfnCreateFontA)(
@@ -101,6 +251,22 @@ static void LogDebug(const char* format, ...) {
     OutputDebugStringA("[FontFix] ");
     OutputDebugStringA(buffer);
     OutputDebugStringA("\n");
+    if (g_DebugGlyphs && g_NativeLogPath[0]) {
+        FILE* fp = fopen(g_NativeLogPath, "a");
+        if (fp) { fprintf(fp, "%s\n", buffer); fclose(fp); }
+    }
+}
+
+static LONG g_TextTraceCount=0;
+static void __attribute__((cdecl,used,noinline)) TraceTextSource(const BYTE* source, UINT code, const DWORD* context) {
+ if (!g_DebugGlyphs || InterlockedIncrement(&g_TextTraceCount)>512) return;
+ BYTE data[20]={0};SIZE_T got=0;
+ ReadProcessMemory(GetCurrentProcess(),source,data,sizeof data,&got);
+ char hex[61]={0};size_t i;
+ for(i=0;i<got;++i)sprintf(hex+i*3,"%02X ",data[i]);
+ DWORD fields[13]={0};SIZE_T count=0;
+ ReadProcessMemory(GetCurrentProcess(),context,fields,sizeof fields,&count);
+ LogDebug("TextSource code=%08X src=%p ctx=%p flags=%08lX raw=%08lX cursor=%08lX temp=%08lX tempCursor=%08lX bytes=%s",code,source,context,fields[4],fields[6],fields[8],fields[10],fields[12],hex);
 }
 
 // -------------------------------------------------------------------------------------------------
@@ -155,6 +321,10 @@ static wchar_t DecodeRU_F_Char(char c) {
 
 static void DecodeRU_F_String(const char* src, wchar_t* dst, int maxLen) {
     if (!src || !dst || maxLen <= 0) return;
+    if (g_NativeCyrillic) {
+        if (!MultiByteToWideChar(1251, 0, src, -1, dst, maxLen)) dst[0] = 0;
+        return;
+    }
     int outIdx = 0;
     while (*src && outIdx < maxLen - 1) {
         dst[outIdx++] = DecodeRU_F_Char(*src++);
@@ -170,6 +340,8 @@ DWORD WINAPI HookedGetGlyphOutlineW(
     DWORD cjBuffer, LPVOID pvBuffer, const MAT2 *lpmat2
 ) {
     g_HookGlyphCount++;
+    if (g_DebugGlyphs && InterlockedIncrement(&g_NativeTraceCount) <= 512)
+        LogDebug("GlyphW raw=%08X native=%d", uChar, g_NativeCyrillic);
     wchar_t originalW = (wchar_t)uChar;
     wchar_t targetW = SubstituteWideChar(originalW);
 
@@ -192,6 +364,9 @@ DWORD WINAPI HookedGetGlyphOutlineA(
 ) {
     g_HookGlyphCount++;
 
+    UINT rawChar = uChar;
+    if (g_NativeCyrillic && ((uChar >= 0xFFA0 && uChar <= 0xFFFF) || uChar >= 0xFFFFFFA0))
+        uChar &= 0xFF;
     char a[3] = { 0 };
     if (uChar < 0x100) {
         a[0] = (char)uChar;
@@ -201,11 +376,14 @@ DWORD WINAPI HookedGetGlyphOutlineA(
     }
 
     wchar_t wBuf[2] = { 0 };
-    MultiByteToWideChar(932 /* CP_SHIFTJIS */, 0, a, -1, wBuf, 2);
+    UINT codePage = (g_NativeCyrillic && uChar >= 0xA0 && uChar <= 0xFF) ? 1251 : 932;
+    MultiByteToWideChar(codePage, 0, a, -1, wBuf, 2);
     if (!wBuf[0]) {
         wBuf[0] = (wchar_t)uChar;
     }
 
+    if (g_DebugGlyphs && InterlockedIncrement(&g_NativeTraceCount) <= 512)
+        LogDebug("GlyphA raw=%08X normalized=%08X cp=%u unicode=%04X native=%d", rawChar, uChar, codePage, (UINT)wBuf[0], g_NativeCyrillic);
     wchar_t originalW = wBuf[0];
     wchar_t targetW = SubstituteWideChar(originalW);
 
@@ -227,9 +405,10 @@ HFONT WINAPI HookedCreateFontA(
     DWORD iPitchAndFamily, LPCSTR pszFaceName
 ) {
     g_HookCreateFontCount++;
+    if (g_NativeCyrillic) ClearCyrGlyphCache();
 
     DWORD newCharSet = g_TargetCharSet;
-    LPCSTR newFontName = g_FontName;
+    LPCSTR newFontName = g_FontName[0] ? g_FontName : pszFaceName;
 
     HFONT hFont = g_pfnOrigCreateFontA(
         cHeight, cWidth, cEscapement, cOrientation, cWeight,
@@ -256,7 +435,15 @@ HFONT WINAPI HookedCreateFontA(
 // -------------------------------------------------------------------------------------------------
 // Хук SetWindowTextA (преобразует заголовок в красивый русский Unicode)
 // -------------------------------------------------------------------------------------------------
+#include "system_dialogs.h"
+
 BOOL WINAPI HookedSetWindowTextA(HWND hWnd, LPCSTR lpString) {
+    BOOL translated;
+    if(TranslateSystemWindowText(hWnd,lpString,&translated))return translated;
+    if(GetParent(hWnd)) {
+        WCHAR text[1024]={0};DecodeRU_F_String(lpString?lpString:"",text,1024);
+        return SetWindowTextW(hWnd,text);
+    }
     if (!lpString) {
         return SetWindowTextW(hWnd, L"");
     }
@@ -286,6 +473,12 @@ BOOL WINAPI HookedSetWindowTextA(HWND hWnd, LPCSTR lpString) {
         }
     }
 
+    if (g_NativeCyrillic) {
+        size_t i;
+        for (i=0;i<sizeof(g_LegacyTitles)/sizeof(g_LegacyTitles[0]);++i) {
+            if (!strcmp(p,g_LegacyTitles[i].oldTitle)) { p=g_LegacyTitles[i].nativeTitle; break; }
+        }
+    }
     wchar_t wSub[512] = {0};
     DecodeRU_F_String(p, wSub, 512);
 
@@ -377,6 +570,155 @@ static int HookIAT(HMODULE hModule, const char* targetDll, const char* funcName,
     return 0;
 }
 
+#include "cyrillic_patches.h"
+
+static BOOL InstallNativeCyrillic(HMODULE image) {
+    BYTE* base = (BYTE*)image;
+    IMAGE_DOS_HEADER* dos = (IMAGE_DOS_HEADER*)base;
+    IMAGE_NT_HEADERS* nt = (IMAGE_NT_HEADERS*)(base + dos->e_lfanew);
+    size_t i;
+    if (nt->OptionalHeader.SizeOfImage != CYR_IMAGE_SIZE ||
+        nt->FileHeader.TimeDateStamp != CYR_IMAGE_TIMESTAMP) {
+        LogDebug("NativeCyrillic: executable version mismatch; no patches applied");
+        return FALSE;
+    }
+    static const BYTE wideAdvanceExpected[]={0x8B,0x97,0x30,0x34,0,0};
+    if(memcmp(base+0x14EDDB,wideAdvanceExpected,sizeof wideAdvanceExpected))return FALSE;
+    static const BYTE fitExpected[]={0xE8,0x3A,0,0,0};
+    if(memcmp(base+0x14F001,fitExpected,sizeof fitExpected))return FALSE;
+    static const BYTE advanceExpected[]={0x83,0x7C,0x24,0x28,0x00};
+    if(memcmp(base+0x14EC10,advanceExpected,sizeof advanceExpected))return FALSE;
+    static const BYTE textExpected[]={0x8B,0xC3,0xE8,0xC8,0xF9,0xFF,0xFF};
+    if(memcmp(base+0xC7F91,textExpected,sizeof textExpected))return FALSE;
+    static const BYTE lookupExpected[]={0x3D,0x80,0,0,0};
+    static const BYTE storeExpected[]={0x81,0xFE,0x80,0,0,0};
+    if (memcmp(base+0xA2A6B,lookupExpected,sizeof lookupExpected) ||
+        memcmp(base+0xA2985,storeExpected,sizeof storeExpected)) {
+        LogDebug("NativeCyrillic: glyph cache code mismatch");return FALSE;
+    }
+    for (i = 0; i < sizeof(g_CyrPatches)/sizeof(g_CyrPatches[0]); ++i) {
+        if (memcmp(base + g_CyrPatches[i].rva, g_CyrPatches[i].expected, g_CyrPatches[i].size)) {
+            LogDebug("NativeCyrillic: code mismatch at RVA %08lX; no patches applied", g_CyrPatches[i].rva);
+            return FALSE;
+        }
+    }
+    DWORD oldProtect;
+    /* One section protection change avoids a partially installed classifier. */
+    IMAGE_SECTION_HEADER* sec = IMAGE_FIRST_SECTION(nt);
+    WORD n;
+    for (n = 0; n < nt->FileHeader.NumberOfSections; ++n, ++sec) {
+        if (!(sec->Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
+        BYTE* start = base + sec->VirtualAddress;
+        SIZE_T size = sec->Misc.VirtualSize;
+        if (!VirtualProtect(start, size, PAGE_EXECUTE_READWRITE, &oldProtect)) return FALSE;
+        for (i = 0; i < sizeof(g_CyrPatches)/sizeof(g_CyrPatches[0]); ++i) {
+            DWORD rva = g_CyrPatches[i].rva;
+            if (rva >= sec->VirtualAddress && rva < sec->VirtualAddress + size)
+                base[rva + g_CyrPatches[i].size - 1] = 0xA0;
+        }
+        FlushInstructionCache(GetCurrentProcess(), start, size);
+        DWORD ignored;
+        VirtualProtect(start, size, oldProtect, &ignored);
+    }
+    g_CyrLookupEntry = base + 0xA2A87;
+    g_CyrLookupAscii = base + 0xA2A72;
+    g_CyrLookupMiss = base + 0xA2A66;
+    g_CyrStoreEntry = base + 0xA29A8;
+    g_CyrStoreAscii = base + 0xA2991;
+    g_CyrStoreMiss = base + 0xA2A21;
+    g_CyrTextOriginal = base + 0xC7960;
+    g_CyrTextResume = base + 0xC7F98;
+    g_CyrAdvanceResume = base + 0x14EC15;
+    g_CyrWideAdvanceResume=base+0x14EDE1;
+    g_EngineBase=base;
+    g_CyrFitResume=base+0x14F006;
+    g_CyrFitOriginal=base+0x14F040;
+    /* These sites were validated along with the character classifiers. */
+    const struct { DWORD rva; void* hook; SIZE_T size; } cacheHooks[] = {
+        {0xA2A6B, (void*)CyrCacheLookup, 5}, {0xA2985, (void*)CyrCacheStore, 6},
+        {0xC7F91, (void*)CyrTraceText, 7},
+        {0x14EC10, (void*)CyrCharacterAdvance, 5},
+        {0x14F001, (void*)CyrCharacterFits, 5},
+        {0x14EDDB, (void*)CyrWideCharacterAdvance, 6}
+    };
+    for (i=0; i<sizeof(cacheHooks)/sizeof(cacheHooks[0]); ++i) {
+        BYTE* dst=base+cacheHooks[i].rva;
+        DWORD previous;
+        if (!VirtualProtect(dst,cacheHooks[i].size,PAGE_EXECUTE_READWRITE,&previous)) return FALSE;
+        dst[0]=0xE9;
+        *(LONG*)(dst+1)=(LONG)((BYTE*)cacheHooks[i].hook-(dst+5));
+        size_t j;for(j=5;j<cacheHooks[i].size;++j)dst[j]=0x90;
+        FlushInstructionCache(GetCurrentProcess(),dst,cacheHooks[i].size);
+        DWORD ignored; VirtualProtect(dst,cacheHooks[i].size,previous,&ignored);
+    }
+    LogDebug("NativeCyrillic: installed CP1251 single-byte character classifiers");
+    return TRUE;
+}
+
+/* oni_sc.dll rewrites the active bytecode in-place as Chinese text.
+   Its scanner disagrees with CP1251 and changes future Cyrillic bytes. */
+static BOOL RestoreChineseTextRewrite(BYTE* engine, BYTE* chinese, SIZE_T chineseSize) {
+    BYTE* site=engine+0xC4FA7;
+    static const BYTE original[]={0x8B,0x0B,0x83,0xF9,0xFF};
+    if (!memcmp(site,original,sizeof original)) return TRUE;
+    if (site[0]!=0xE8) return FALSE;
+    BYTE* target=site+5+*(LONG*)(site+1);
+    if (target<chinese || target+13>chinese+chineseSize) return FALSE;
+    if (target[0]!=0x60 || target[1]!=0xE8 || target[6]!=0x61 ||
+        memcmp(target+7,original,sizeof original) || target[12]!=0xC3) return FALSE;
+    DWORD previous;
+    if (!VirtualProtect(site,sizeof original,PAGE_EXECUTE_READWRITE,&previous)) return FALSE;
+    memcpy(site,original,sizeof original);
+    FlushInstructionCache(GetCurrentProcess(),site,sizeof original);
+    DWORD ignored;VirtualProtect(site,sizeof original,previous,&ignored);
+    LogDebug("CP1251: disabled oni_sc.dll in-place Chinese bytecode rewrite");
+    return TRUE;
+}
+static void DisableChineseTextRewrite(void) {
+    if (!g_NativeCyrillic) return;
+    HMODULE chinese=GetModuleHandleA("oni_sc.dll");
+    if (!chinese) return;
+    BYTE* module=(BYTE*)chinese;
+    IMAGE_DOS_HEADER* dos=(IMAGE_DOS_HEADER*)module;
+    IMAGE_NT_HEADERS* nt=(IMAGE_NT_HEADERS*)(module+dos->e_lfanew);
+    BYTE* engine=(BYTE*)GetModuleHandleW(NULL);
+    if (!RestoreChineseTextRewrite(engine,module,nt->OptionalHeader.SizeOfImage)) return;
+    /* The Chinese shim also transcodes string arguments before title(),
+       save captions and other commands receive them. Restore the stock parser. */
+    const DWORD stringCalls[]={0xFFE73,0xFFF23,0xCA215};
+    const DWORD originalFunctions[]={0xFF9A0,0xFF9A0,0xC9F30};
+    size_t callIndex;
+    for(callIndex=0;callIndex<3;++callIndex) {
+        BYTE* at=engine+stringCalls[callIndex];
+        if(at[0]!=0xE8)continue;
+        BYTE* target=at+5+*(LONG*)(at+1);
+        if(target<module||target>=module+nt->OptionalHeader.SizeOfImage)continue;
+        DWORD old;
+        if(VirtualProtect(at,5,PAGE_EXECUTE_READWRITE,&old)) {
+            *(LONG*)(at+1)=(LONG)((engine+originalFunctions[callIndex])-(at+5));
+            FlushInstructionCache(GetCurrentProcess(),at,5);
+            DWORD ignored;VirtualProtect(at,5,old,&ignored);
+            LogDebug("CP1251: restored native string argument parser at RVA %08lX",stringCalls[callIndex]);
+        }
+    }
+    /* The compiler emits the stock engine's name/punctuation markers. */
+    const struct { DWORD rva; WORD chinese; WORD original; } markers[]={
+        {0xC8AAE,0xA1BE,0x8179},{0xC8B1E,0xA1BF,0x817A},{0xC8E14,0xA1BE,0x8179},
+        {0xC7CAE,0xA1B8,0x8175},{0xC7CB6,0xA1BA,0x8177},{0xC7CBE,0xA3A8,0x8169}
+    };
+    size_t i;
+    for(i=0;i<sizeof(markers)/sizeof(markers[0]);++i) {
+        WORD* at=(WORD*)(engine+markers[i].rva);
+        if(*at!=markers[i].chinese) continue;
+        DWORD old;
+        if(VirtualProtect(at,2,PAGE_EXECUTE_READWRITE,&old)) {
+            *at=markers[i].original;
+            FlushInstructionCache(GetCurrentProcess(),at,2);
+            DWORD ignored;VirtualProtect(at,2,old,&ignored);
+        }
+    }
+}
+
 // -------------------------------------------------------------------------------------------------
 // Поток-наблюдатель (WatchThread)
 // -------------------------------------------------------------------------------------------------
@@ -384,6 +726,8 @@ static DWORD WINAPI WatchThread(LPVOID lpParam) {
     DWORD oldProtect;
     for (int i = 0; i < 200; i++) {
         Sleep(50); // 10 секунд
+        DisableChineseTextRewrite();
+        InstallSystemDialogHooks();
 
         if (*(void**)TARGET_IAT_CREATEFONT_A != (void*)HookedCreateFontA) {
             LogDebug("WatchThread[%d]: restoring CreateFontA hook", i);
@@ -394,6 +738,14 @@ static DWORD WINAPI WatchThread(LPVOID lpParam) {
             }
         }
 
+        /* The loader or a later game module may restore this IAT slot. */
+        if (*(void**)0x005E5070 != (void*)HookedGetGlyphOutlineA) {
+            if (VirtualProtect((void*)0x005E5070, sizeof(void*), PAGE_EXECUTE_READWRITE, &oldProtect)) {
+                *(void**)0x005E5070 = (void*)HookedGetGlyphOutlineA;
+                VirtualProtect((void*)0x005E5070, sizeof(void*), oldProtect, &oldProtect);
+                LogDebug("WatchThread: restored GetGlyphOutlineA hook");
+            }
+        }
         if (*(void**)TARGET_IAT_SETWINDOWTEXT_A != (void*)HookedSetWindowTextA) {
             if (VirtualProtect(TARGET_IAT_SETWINDOWTEXT_A, sizeof(void*), PAGE_EXECUTE_READWRITE, &oldProtect)) {
                 *(void**)TARGET_IAT_SETWINDOWTEXT_A = (void*)HookedSetWindowTextA;
@@ -507,6 +859,7 @@ BOOL WINAPI Proxy_VerQueryValueW(LPCVOID pBlock, LPCWSTR lpSubBlock, LPVOID *lpl
 BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpReserved) {
     if (fdwReason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(hinstDLL);
+        g_DialogInstance=hinstDLL;
         LogDebug("DllMain: ATTACH (PID=%u)", GetCurrentProcessId());
 
         // 1. Загрузка системной version.dll
@@ -544,8 +897,19 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpReserved) {
         }
 
         GetPrivateProfileStringA("FontFix", "FontName", "YasuSakuutaModern", g_FontName, sizeof(g_FontName), iniPath);
+        g_SystemDialogs=GetPrivateProfileIntA("FontFix","SystemDialogs",1,iniPath);
+        LoadGlyphAdvance(iniPath);
+        g_FontMetrics=GetPrivateProfileIntA("FontFix","FontMetrics",0,iniPath);
         g_TargetCharSet = GetPrivateProfileIntA("FontFix", "CharSet", 204, iniPath);
         g_EnableSubst   = GetPrivateProfileIntA("FontFix", "Subst", 0, iniPath);
+        g_DebugGlyphs = GetPrivateProfileIntA("FontFix", "DebugGlyphs", 0, iniPath);
+        lstrcpynA(g_NativeLogPath, iniPath, MAX_PATH);
+        char* logSlash = strrchr(g_NativeLogPath, '\\');
+        if (logSlash) lstrcpyA(logSlash + 1, "fontfix-native.log");
+        if (g_DebugGlyphs) { FILE* fp = fopen(g_NativeLogPath, "w"); if (fp) fclose(fp); }
+        if (GetPrivateProfileIntA("FontFix", "NativeCyrillic", 0, iniPath)) {
+            g_NativeCyrillic = InstallNativeCyrillic(GetModuleHandleW(NULL));
+        }
 
         char customSrc[128] = {0};
         char customDst[128] = {0};
@@ -618,6 +982,8 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpReserved) {
             HookIAT(hRlD3D, "USER32.dll", "SetWindowTextA", (void*)HookedSetWindowTextA, (void**)&g_pfnOrigSetWindowTextA);
             HookIAT(hRlD3D, "USER32.dll", "MessageBoxA", (void*)HookedMessageBoxA, (void**)&g_pfnOrigMessageBoxA);
         }
+
+        InstallSystemDialogHooks();
 
         // 7. Запуск потока-стража
         HANDLE hThread = CreateThread(NULL, 0, WatchThread, NULL, 0, NULL);

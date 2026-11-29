@@ -1,0 +1,297 @@
+{-# cp utf8 #- Disassembled with Kprl (Python) -}
+
+#file 'SEEN0002.TXT'
+#resource 'SEEN0002.utf'
+
+#kidoku_type 2
+
+#entrypoint 000 // Z00
+
+
+#entrypoint 001 // Z01
+
+setrng(intA[0], intA[1999])
+setrng(intB[0], intB[1999])
+setrng(intC[0], intC[1999])
+setrng(intF[0], intF[1999])
+strclear(strS[0], strS[1999])
+OBJFREEALL
+CGTABLE_ON
+msgHide
+SetAutoMode(0)
+CLEAR_MSGBK
+CallStackClear
+HideSyscom
+DisableSyscom(0)
+DisableSyscom(1)
+DisableSyscom(13)
+DisableSyscom(14)
+DisableSyscom(25)
+DisableSyscom(26)
+DisableSyscom(28)
+DisableSyscom(31)
+
+#entrypoint 002 // Z02
+
+goto_unless(intG[100] == 1 || intG[200] == 1 || intG[300] == 1 || intG[400] == 1) @1
+intB[1] = 1
+
+  @1
+bgmLoop('BGM01')
+goto_unless(intB[1] == 1) @2
+grpOpenBg('OUTIT0009', 2)
+goto @3
+
+  @2
+grpOpenBg('OUTIT0003', 2)
+
+  @3
+goto_unless(intB[1] == 1) @4
+grpBuffer('OUTIT0010', 1)
+grpBuffer('OUTIT0009', 2)
+grpBuffer('OUTIT0011', 3)
+goto @5
+
+  @4
+grpBuffer('OUTIT0004', 1)
+grpBuffer('OUTIT0003', 2)
+grpBuffer('OUTIT0005', 3)
+
+  @5
+title(#res<0000>)
+intL[0] = rnd(0, 3)
+goto_case(intL[0]){ 0: @6; 1: @7; 2: @8; 3: @9; _: @10 }
+
+  @6
+wavPlay('Z600000003', 15)
+goto @10
+
+  @7
+wavPlay('Z600000004', 15)
+goto @10
+
+  @8
+wavPlay('Z600000005', 15)
+goto @10
+
+  @9
+wavPlay('Z600000006', 15)
+goto @10
+
+  @10
+FlushClick
+intF[3] = 0
+DisableSyscom(28)
+EnableSyscom
+HideSyscom(0)
+HideSyscom(1)
+
+  @11
+GetCursorPos(intF[1], intF[2], intF[0], intF[9])
+intF[5] = 0
+goto_unless(intF[1] >= 237 && intF[1] <= 443 && intF[2] >= 350 && intF[2] <= 427) @12
+intF[5] = 1
+goto @15
+
+  @12
+goto_unless(intB[1] == 1 && intF[1] >= 233 && intF[1] <= 425 && intF[2] >= 428 && intF[2] <= 499) @13
+intF[5] = 2
+goto @15
+
+  @13
+goto_unless(intB[1] == 1 && intF[1] >= 244 && intF[1] <= 412 && intF[2] >= 500 && intF[2] <= 571) @14
+intF[5] = 3
+goto @15
+
+  @14
+goto_unless(intF[1] >= 241 && intF[1] <= 428 && intF[2] >= 572 && intF[2] <= 644) @15
+intF[5] = 4
+
+  @15
+goto_unless(intF[3] != intF[5]) @26
+goto_case(intF[3]){ 1: @16; 2: @17; 3: @18; 4: @19; _: @20 }
+
+  @16
+grpCopy(237, 350, 443, 427, 2, 237, 350, 0)
+goto @20
+
+  @17
+grpCopy(233, 428, 425, 499, 2, 233, 428, 0)
+goto @20
+
+  @18
+grpCopy(244, 500, 412, 571, 2, 244, 500, 0)
+goto @20
+
+  @19
+grpCopy(241, 572, 428, 644, 2, 241, 572, 0)
+goto @20
+
+  @20
+goto_case(intF[5]){ 1: @21; 2: @22; 3: @23; 4: @24; _: @25 }
+
+  @21
+wavPlay('KOUKA001')
+grpCopy(237, 350, 443, 427, 1, 237, 350, 0)
+goto @25
+
+  @22
+wavPlay('KOUKA001')
+grpCopy(233, 428, 425, 499, 1, 233, 428, 0)
+goto @25
+
+  @23
+wavPlay('KOUKA001')
+grpCopy(244, 500, 412, 571, 1, 244, 500, 0)
+goto @25
+
+  @24
+wavPlay('KOUKA001')
+grpCopy(241, 572, 428, 644, 1, 241, 572, 0)
+goto @25
+
+  @25
+intF[3] = intF[5]
+
+  @26
+goto_unless(intF[0] == 2) @32
+goto_case(intF[5]){ 1: @27; 2: @28; 3: @29; 4: @30; _: @31 }
+
+  @27
+grpCopy(237, 350, 443, 427, 3, 237, 350, 0)
+goto @34
+goto @31
+
+  @28
+grpCopy(233, 428, 425, 499, 3, 233, 428, 0)
+goto @35
+goto @31
+
+  @29
+grpCopy(244, 500, 412, 571, 3, 244, 500, 0)
+gosub @43
+goto @31
+
+  @30
+grpCopy(241, 572, 428, 644, 3, 241, 572, 0)
+goto @52
+goto @31
+
+  @31
+FlushClick
+goto @33
+
+  @32
+goto_unless(intF[9]) @33
+farcall(9997)
+FlushClick
+
+  @33
+goto @11
+
+  @34
+jump(3)
+
+  @35
+intL[0] = rnd(0, 5)
+goto_case(intL[0]){ 0: @36; 1: @37; 2: @38; 3: @39; 4: @40; 5: @41; _: @42 }
+
+  @36
+wavPlay('Z600000024', 15)
+goto @42
+
+  @37
+wavPlay('Z600000025', 15)
+goto @42
+
+  @38
+wavPlay('Z600000026', 15)
+goto @42
+
+  @39
+wavPlay('Z600000027', 15)
+goto @42
+
+  @40
+wavPlay('Z600000028', 15)
+goto @42
+
+  @41
+wavPlay('Z600000029', 15)
+goto @42
+
+  @42
+jump(8000)
+
+  @43
+intL[0] = rnd(0, 5)
+goto_case(intL[0]){ 0: @44; 1: @45; 2: @46; 3: @47; 4: @48; 5: @49; _: @50 }
+
+  @44
+wavPlay('Z600000033', 15)
+goto @50
+
+  @45
+wavPlay('Z600000034', 15)
+goto @50
+
+  @46
+wavPlay('Z600000035', 15)
+goto @50
+
+  @47
+wavPlay('Z600000036', 15)
+goto @50
+
+  @48
+wavPlay('Z600000037', 15)
+goto @50
+
+  @49
+wavPlay('Z600000038', 15)
+goto @50
+
+  @50
+intF[0] = ScreenMode
+goto_unless(!intF[0]) @51
+SetScreenMode(1)
+wait(500)
+
+  @51
+shell('SYS\OUreview.html')
+wait(1000)
+ret
+
+  @52
+intL[0] = rnd(0, 5)
+goto_case(intL[0]){ 0: @53; 1: @54; 2: @55; 3: @56; 4: @57; 5: @58; _: @59 }
+
+  @53
+wavPlay('Z600000042', 15)
+goto @59
+
+  @54
+wavPlay('Z600000043', 15)
+goto @59
+
+  @55
+wavPlay('Z600000044', 15)
+goto @59
+
+  @56
+wavPlay('Z600000045', 15)
+goto @59
+
+  @57
+wavPlay('Z600000046', 15)
+goto @59
+
+  @58
+wavPlay('Z600000047', 15)
+goto @59
+
+  @59
+wait(3200)
+end
+eof
+halt

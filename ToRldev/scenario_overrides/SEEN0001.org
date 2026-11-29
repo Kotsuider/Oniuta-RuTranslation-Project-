@@ -1,0 +1,106 @@
+{-# cp utf8 #- Disassembled with Kprl (Python) -}
+
+#file 'SEEN0001.TXT'
+#resource 'SEEN0001.utf'
+
+#kidoku_type 2
+
+#entrypoint 000 // Z00
+
+
+#entrypoint 001 // Z01
+
+HideSyscom
+HideSyscom(0)
+HideSyscom(1)
+goto_unless(!intG[0]) @1
+SetBgmVolMod(155)
+SetKoeVolMod(255)
+SetPcmVolMod(155)
+SetSeVolMod(155)
+
+  @1
+goto_unless(!intG[0]) @7
+intL[1] = 1
+
+  @2
+#res<0000>
+intL[0] = 1
+msgClear
+goto_unless(intL[0] == 1) @5
+goto_unless(intL[1] == 1) @3
+goto @7
+goto @4
+
+  @3
+#res<0001>
+goto @7
+
+  @4
+goto @7
+
+  @5
+intL[1] = MsgBox('ディスクエラー', '鬼うた。のゲームディスクをセットしてください。\n\n※プロテクトの誤認識ではありません。', ALERT_OKCANCEL)
+goto_unless(!intL[1]) @6
+goto @2
+goto @7
+
+  @6
+end
+
+  @7
+goto_unless(!intG[0]) @8
+intG[0] = 1
+
+  @8
+title(#res<0002>)
+grpOpenBg('OUTIT0000', 0)
+waitC(5000)
+grpOpenBg('OUTIT0001', 0)
+waitC(1000)
+title(#res<0003>)
+grpOpenBg('OUTIT0002', 0)
+waitC(1000)
+goto_unless(intG[0] == 1) @9
+setrng(intA[0], intA[1999])
+setrng(intB[0], intB[1999])
+setrng(intC[0], intC[1999])
+setrng(intF[0], intF[1999])
+strclear(strS[0], strS[1999])
+OBJFREEALL
+CGTABLE_ON
+msgHide
+SetAutoMode(0)
+CLEAR_MSGBK
+CallStackClear
+EnableSyscom
+EnableSyscom(0)
+EnableSyscom(1)
+EnableSyscom(13)
+EnableSyscom(14)
+EnableSyscom(25)
+EnableSyscom(26)
+EnableSyscom(28)
+EnableSyscom(31)
+bgmFadeOut(50)
+grpOpenBg('_BLACK', 0)
+EnableSyscom(0)
+EnableSyscom(1)
+SET_WINDOW_EXBTN(ON, 0)
+SET_WINDOW_EXBTN(ON, 1)
+SET_WINDOW_CLEARBTN(ON)
+SET_WINDOW_READJUMPBTN(ON)
+SET_WINDOW_AUTOMODEBTN(ON)
+SET_WINDOW_MSGBKBTN(ON)
+CallStackClear
+intG[0] = 2
+jump(100)
+goto @10
+
+  @9
+goto_unless(intG[0] == 2) @10
+ReturnMenu
+
+  @10
+eof
+halt

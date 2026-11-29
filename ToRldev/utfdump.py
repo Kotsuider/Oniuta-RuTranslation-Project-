@@ -29,8 +29,8 @@ utfdump.py — инструмент для работы с переводом .u
   wrap <input.xlsx> <output.xlsx>
       Применить автоматический перенос строк к колонкам TL и TLC в xlsx.
       Обрабатывает только ячейки с кириллицей.
-      Разделитель строк: \\n  Перенос слова: -- (среднее тире)
-      Лимит: 48 символов на строку.
+      Разделитель строк: \\n  Слова не разбиваются; дефисы переноса не добавляются
+      Лимит: 58 символов на строку.
 
 Формат .utf:
   UTF-8, строки разделены \\n (или \\r\\n).
@@ -146,103 +146,35 @@ def get_translatable_rows(lines):
 
 # ── Перенос строк (wrap) ─────────────────────────────────────────────────────
 
-WRAP_LIMIT  = 52
-WRAP_HYPHEN = '='
+WRAP_LIMIT = 58
 _HAS_CYRILLIC = re.compile(r'[\u0430-\u044f\u0451\u0410-\u042f\u0401]')
-
-_hyph = None
-
-
-def _get_hyph():
-    global _hyph
-    if _hyph is not None:
-        return _hyph
-    try:
-        import pyphen
-        _hyph = pyphen.Pyphen(lang='ru')
-    except ImportError:
-        print("ВНИМАНИЕ: pyphen не установлен, перенос по слогам недоступен.")
-        print("  Установите: pip install pyphen")
-        _hyph = False
-    return _hyph
-
-
-def _syllable_positions(word):
-    h = _get_hyph()
-    if h:
-        return h.positions(word)
-    return []
-
-
-def _split_long_word(word, limit, out_lines):
-    remaining = word
-    while len(remaining) > limit:
-        positions = _syllable_positions(remaining)
-        best = None
-        for p in positions:
-            if p + 1 <= limit:
-                best = p
-        if best is None:
-            best = limit - 1
-        out_lines.append(remaining[:best] + WRAP_HYPHEN)
-        remaining = remaining[best:]
-    return remaining
 
 
 def wrap_text(text, limit=WRAP_LIMIT):
+    """Wrap at spaces, preserving speaker tags and explicit line breaks.
+
+    A word longer than the limit stays whole; no hyphens are inserted.
     """
-    Перенос текста по словам/слогам.
-    Только для строк с кириллицей.
-    Уже имеющиеся \\n обрабатываются независимо.
-    """
+    if limit < 1:
+        raise ValueError("wrap limit must be positive")
+    speaker = re.match(r'^(\\\{[^}]*\})', text)
+    if speaker:
+        return speaker.group(1) + wrap_text(text[speaker.end():], limit)
     if not _HAS_CYRILLIC.search(text):
         return text
-
     if '\\n' in text:
         return '\\n'.join(wrap_text(part, limit) for part in text.split('\\n'))
-
-    words = text.split(' ')
-    out_lines = []
+    lines = []
     current = ''
-
-    for word in words:
-        if not word:
-            continue
-
-        sep = '' if current == '' else ' '
-        candidate = current + sep + word
-
-        if len(candidate) <= limit:
-            current = candidate
-            continue
-
-        space_left = limit - len(current) - (1 if current else 0)
-        positions  = _syllable_positions(word)
-
-        best_here = None
-        for p in positions:
-            if p + 1 <= space_left and p >= 2:
-                best_here = p
-
-        if best_here:
-            out_lines.append(current + sep + word[:best_here] + WRAP_HYPHEN)
-            rest = word[best_here:]
-            if len(rest) > limit:
-                current = _split_long_word(rest, limit, out_lines)
-            else:
-                current = rest
+    for word in text.split():
+        if current and len(current) + 1 + len(word) > limit:
+            lines.append(current)
+            current = word
         else:
-            if current:
-                out_lines.append(current)
-            if len(word) <= limit:
-                current = word
-            else:
-                current = _split_long_word(word, limit, out_lines)
-
+            current = (current + ' ' + word) if current else word
     if current:
-        out_lines.append(current)
-
-    return '\\n'.join(out_lines)
+        lines.append(current)
+    return '\\n'.join(lines)
 
 
 # ── dump-xlsx ────────────────────────────────────────────────────────────────
@@ -353,7 +285,6 @@ def cmd_wrap(args):
         print(f"Файл не найден: {in_path}")
         return
 
-    _get_hyph()
 
     wb = openpyxl.load_workbook(in_path)
     wrap_al = Alignment(wrap_text=True, vertical='top')
@@ -477,7 +408,6 @@ def cmd_from_xlsx(args):
         return
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    _get_hyph()
     get_names_map()
 
     wb = openpyxl.load_workbook(xlsx_path, data_only=True)
@@ -534,6 +464,8 @@ def cmd_from_xlsx(args):
 
             # Заменяем японские имена персонажей в репликах \{Имя} -> \{РусскоеИмя}
             chosen = replace_speaker_tags(chosen)
+            if row_id == "#character":
+                chosen = translate_speaker_raw(chosen.strip("\"'"))
 
             # Применяем перенос и RU_F кодировку (для меню выбора вроде SEEN0100 не переносим)
             if sheet_name.upper() in ('SEEN0100',):
