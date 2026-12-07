@@ -147,6 +147,7 @@ def get_translatable_rows(lines):
 # ── Перенос строк (wrap) ─────────────────────────────────────────────────────
 
 WRAP_LIMIT = 58
+CG_WRAP_LIMIT = 72
 _HAS_CYRILLIC = re.compile(r'[\u0430-\u044f\u0451\u0410-\u042f\u0401]')
 
 
@@ -385,7 +386,27 @@ def replace_speaker_tags(text: str) -> str:
 
 # ── from-xlsx ────────────────────────────────────────────────────────────────
 
-def cmd_from_xlsx(args):
+def cg_text_resources(scenario_dir):
+    """Find standalone dialogue resources displayed while TextWindow(1) is active."""
+    for scenario in scenario_dir.glob('*.org'):
+        source = scenario.read_text(encoding='utf-8-sig')
+        resource = re.search(r"^\s*#resource\s+'([^']+)'", source, re.MULTILINE)
+        if not resource:
+            continue
+        cg_rows = set()
+        window = 0
+        for line in source.splitlines():
+            command = line.strip()
+            switch = re.fullmatch(r'TextWindow\(\s*(\d+)\s*\)', command)
+            if switch:
+                window = int(switch.group(1))
+            elif window == 1 and re.fullmatch(r'#res<\d+>', command):
+                cg_rows.add(command.removeprefix('#res'))
+        if cg_rows:
+            yield Path(resource.group(1)).stem, cg_rows
+
+
+def cmd_from_xlsx(args, *, scenario_dir=None):
     try:
         import openpyxl
     except ImportError:
@@ -411,12 +432,16 @@ def cmd_from_xlsx(args):
     get_names_map()
 
     wb = openpyxl.load_workbook(xlsx_path, data_only=True)
+    cg_rows_by_sheet = {}
+    for sheet, rows in cg_text_resources(scenario_dir or utf_dir):
+        cg_rows_by_sheet.setdefault(sheet, set()).update(rows)
 
     total_files   = 0
     total_applied = 0
 
     for sheet_name in wb.sheetnames:
         ws = wb[sheet_name]
+        cg_rows = cg_rows_by_sheet.get(sheet_name, set())
 
         utf_path = utf_dir / f"{sheet_name}.utf"
         if not utf_path.exists():
@@ -471,7 +496,8 @@ def cmd_from_xlsx(args):
             if sheet_name.upper() in ('SEEN0100',):
                 chosen_wrapped = chosen.replace('\n', ' ').replace('\r', '')
             else:
-                chosen_wrapped = wrap_text(chosen)
+                limit = CG_WRAP_LIMIT if row_id in cg_rows else WRAP_LIMIT
+                chosen_wrapped = wrap_text(chosen, limit)
             chosen_encoded  = apply_ru_f(chosen_wrapped)
 
             # Восстанавливаем строку с её тегом

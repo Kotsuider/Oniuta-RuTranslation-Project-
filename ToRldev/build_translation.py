@@ -98,7 +98,7 @@ def main():
         for override in (HERE/'scenario_overrides').glob('*.org'):
             if not (work/override.name).exists():raise RuntimeError(f'Override has no matching original: {override.name}')
             shutil.copy2(override,work/override.name)
-        importer.cmd_from_xlsx([str(resources),str(workbook),str(work)])
+        importer.cmd_from_xlsx([str(resources),str(workbook),str(work)], scenario_dir=work)
         internal=work/'SEEN9999.utf'
         text=internal.read_text(encoding='utf-8').replace('０：環境設定\\r１：セーブメニュー\\r２：ロードメニュー','0: Настройки\\r1: Сохранение\\r2: Загрузка')
         internal.write_text(text,encoding='utf-8')

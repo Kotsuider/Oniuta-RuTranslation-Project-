@@ -17,7 +17,6 @@ static char g_FontName[128] = "YasuSakuutaModern";
 static DWORD g_TargetCharSet = 204;   // RUSSIAN_CHARSET
 static int g_NativeCyrillic = 0;
 static int g_DebugGlyphs = 0;
-static char g_NativeLogPath[MAX_PATH] = {0};
 static LONG g_NativeTraceCount = 0;
 static int g_EnableSubst = 0;         // Подмена символов выключена по умолчанию
 static int g_HookCreateFontCount = 0;
@@ -251,10 +250,6 @@ static void LogDebug(const char* format, ...) {
     OutputDebugStringA("[FontFix] ");
     OutputDebugStringA(buffer);
     OutputDebugStringA("\n");
-    if (g_DebugGlyphs && g_NativeLogPath[0]) {
-        FILE* fp = fopen(g_NativeLogPath, "a");
-        if (fp) { fprintf(fp, "%s\n", buffer); fclose(fp); }
-    }
 }
 
 static LONG g_TextTraceCount=0;
@@ -903,10 +898,6 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpReserved) {
         g_TargetCharSet = GetPrivateProfileIntA("FontFix", "CharSet", 204, iniPath);
         g_EnableSubst   = GetPrivateProfileIntA("FontFix", "Subst", 0, iniPath);
         g_DebugGlyphs = GetPrivateProfileIntA("FontFix", "DebugGlyphs", 0, iniPath);
-        lstrcpynA(g_NativeLogPath, iniPath, MAX_PATH);
-        char* logSlash = strrchr(g_NativeLogPath, '\\');
-        if (logSlash) lstrcpyA(logSlash + 1, "fontfix-native.log");
-        if (g_DebugGlyphs) { FILE* fp = fopen(g_NativeLogPath, "w"); if (fp) fclose(fp); }
         if (GetPrivateProfileIntA("FontFix", "NativeCyrillic", 0, iniPath)) {
             g_NativeCyrillic = InstallNativeCyrillic(GetModuleHandleW(NULL));
         }
