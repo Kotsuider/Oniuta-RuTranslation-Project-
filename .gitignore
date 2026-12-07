@@ -47,3 +47,11 @@
 /ToRldev/SEEN.cp1251.TXT
 /ToRldev/legacy_titles.h
 /ATS
+
+# UniversalUpdater tools
+!/ПроверкаОбновленийПеревода.exe
+!/TrnTools/ManifestBuilder.exe
+TrnTools/ManifestBuilder.exe
+TrnTools/UpdateManifest.ps1
+TrnTools/NotoMono-Regular.ttf
+Обновить_Манифест.bat
