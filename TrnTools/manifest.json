@@ -1,12 +1,12 @@
 {
   "manifest_version": 1,
-  "generated_at": "2026-12-07T23:26:35.3857013Z",
-  "version": "1.0.1",
+  "generated_at": "2026-12-08T00:37:56.5646264Z",
+  "version": "1.0.2",
   "files": [
     {
       "path": "SEEN.TXT",
-      "sha256": "8bd37c3dbae901de03f85469d474642148b5e27de864fa6c99ece4f5c56ec1a8",
-      "size": 2279371
+      "sha256": "902fc0f6b965499b8a0ccf206fc50017022e9d6b4bc420567f23f545621bc69d",
+      "size": 2279368
     },
     {
       "path": "g00_sc/CONFIG_A00.g00",
